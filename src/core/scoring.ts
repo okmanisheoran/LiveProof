@@ -1,0 +1,193 @@
+import {
+  ANTI_SPOOF_TOO_FAST_MS,
+  SCORING_CHALLENGE_COMPLETION_WEIGHT,
+  SCORING_CONFIDENCE_THRESHOLD,
+  SCORING_ENVIRONMENT_WEIGHT,
+  SCORING_FACE_CONTINUITY_WEIGHT,
+  SCORING_NATURAL_MOTION_WEIGHT,
+  SCORING_RESPONSE_LATENCY_WEIGHT,
+  SCORING_UNNATURAL_BLINK_PENALTY,
+  SESSION_CHALLENGE_TIMEOUT_MS,
+} from './config'
+import type { AntiSpoofFlag, AntiSpoofReport } from './antiSpoof'
+import type { SessionChallenge } from './challengeEngine'
+
+export type ScoringMetric =
+  | 'challengeCompletion'
+  | 'responseLatency'
+  | 'faceContinuity'
+  | 'naturalMotion'
+  | 'environmentQuality'
+
+export interface ScoringBreakdownItem {
+  score: number
+  weight: number
+  contribution: number
+}
+
+export type ScoringBreakdown = Record<ScoringMetric, ScoringBreakdownItem>
+
+export interface ScoringChallengeResult {
+  index: number
+  challenge: SessionChallenge
+  latencyMs: number
+  result: { passed?: boolean }
+}
+
+export interface SessionScore {
+  confidence: number
+  breakdown: ScoringBreakdown
+  verdict: 'PASS' | 'FAIL'
+  failReason: string | null
+  flags: AntiSpoofFlag[]
+}
+
+function clampScore(value: number): number {
+  return Math.max(0, Math.min(100, value))
+}
+
+function roundToOneDecimal(value: number): number {
+  return Math.round(value * 10) / 10
+}
+
+function getLatencyQuality(latencyMs: number): number {
+  const latency = Math.max(0, latencyMs)
+  if (latency < ANTI_SPOOF_TOO_FAST_MS) {
+    return clampScore((latency / ANTI_SPOOF_TOO_FAST_MS) * 100)
+  }
+
+  const usableLatencyRange =
+    SESSION_CHALLENGE_TIMEOUT_MS - ANTI_SPOOF_TOO_FAST_MS
+  return clampScore(
+    ((SESSION_CHALLENGE_TIMEOUT_MS - latency) / usableLatencyRange) * 100,
+  )
+}
+
+export function scoreSession(
+  challenges: readonly SessionChallenge[],
+  results: readonly ScoringChallengeResult[],
+  antiSpoofReport: AntiSpoofReport,
+  sessionError?: string,
+): SessionScore {
+  const passedCount = challenges.reduce((count, _challenge, index) => {
+    const result = results.find((entry) => entry.index === index)
+    return count + (result?.result.passed === true ? 1 : 0)
+  }, 0)
+  const allChallengesPassed =
+    challenges.length > 0 && passedCount === challenges.length
+  const completionScore =
+    challenges.length === 0 ? 0 : (passedCount / challenges.length) * 100
+
+  const latencies = results.map((entry) => getLatencyQuality(entry.latencyMs))
+  const responseLatencyScore =
+    latencies.length === 0
+      ? 0
+      : latencies.reduce((sum, score) => sum + score, 0) / latencies.length
+
+  const sessionDurationMs = antiSpoofReport.sessionDurationMs
+  const invalidFaceDurationMs =
+    antiSpoofReport.faceLostDurationMs +
+    antiSpoofReport.multiFaceDurationMs
+  const faceContinuityScore =
+    sessionDurationMs <= 0
+      ? 100
+      : clampScore(
+          100 * (1 - invalidFaceDurationMs / sessionDurationMs),
+        )
+  const naturalMotionScore =
+    sessionDurationMs <= 0
+      ? 0
+      : clampScore(
+          (antiSpoofReport.motionDurationMs / sessionDurationMs) * 100 -
+            (antiSpoofReport.flags.some(
+              (flag) => flag.code === 'UNNATURAL_BLINK',
+            )
+              ? SCORING_UNNATURAL_BLINK_PENALTY
+              : 0),
+        )
+  const environmentPenaltyMs =
+    antiSpoofReport.lowLightDurationMs + antiSpoofReport.glareDurationMs
+  const environmentQualityScore =
+    sessionDurationMs <= 0
+      ? antiSpoofReport.flags.some(
+          (flag) => flag.code === 'LOW_LIGHT' || flag.code === 'GLARE',
+        )
+        ? 0
+        : 100
+      : clampScore(
+          100 * (1 - environmentPenaltyMs / sessionDurationMs),
+        )
+
+  const breakdown: ScoringBreakdown = {
+    challengeCompletion: {
+      score: roundToOneDecimal(clampScore(completionScore)),
+      weight: SCORING_CHALLENGE_COMPLETION_WEIGHT,
+      contribution: 0,
+    },
+    responseLatency: {
+      score: roundToOneDecimal(clampScore(responseLatencyScore)),
+      weight: SCORING_RESPONSE_LATENCY_WEIGHT,
+      contribution: 0,
+    },
+    faceContinuity: {
+      score: roundToOneDecimal(faceContinuityScore),
+      weight: SCORING_FACE_CONTINUITY_WEIGHT,
+      contribution: 0,
+    },
+    naturalMotion: {
+      score: roundToOneDecimal(naturalMotionScore),
+      weight: SCORING_NATURAL_MOTION_WEIGHT,
+      contribution: 0,
+    },
+    environmentQuality: {
+      score: roundToOneDecimal(environmentQualityScore),
+      weight: SCORING_ENVIRONMENT_WEIGHT,
+      contribution: 0,
+    },
+  }
+
+  let weightedConfidence = 0
+  for (const metric of Object.values(breakdown)) {
+    const contribution = (metric.score * metric.weight) / 100
+    metric.contribution = roundToOneDecimal(contribution)
+    weightedConfidence += contribution
+  }
+  const confidence = roundToOneDecimal(weightedConfidence)
+  const criticalFlags = antiSpoofReport.flags.filter(
+    (flag) => flag.severity === 'critical',
+  )
+  const verdict =
+    allChallengesPassed &&
+    confidence >= SCORING_CONFIDENCE_THRESHOLD &&
+    criticalFlags.length === 0
+      ? 'PASS'
+      : 'FAIL'
+
+  const reasons: string[] = []
+  if (sessionError) {
+    reasons.push(sessionError)
+  }
+  if (!allChallengesPassed) {
+    reasons.push(
+      `${passedCount} of ${challenges.length} challenges passed.`,
+    )
+  }
+  if (criticalFlags.length > 0) {
+    reasons.push(
+      `Critical anti-spoof flags: ${criticalFlags.map((flag) => flag.message).join(' ')}`,
+    )
+  }
+  if (confidence < SCORING_CONFIDENCE_THRESHOLD) {
+    reasons.push(
+      `Confidence ${confidence}% is below the ${SCORING_CONFIDENCE_THRESHOLD}% pass threshold.`,
+    )
+  }
+
+  return {
+    confidence,
+    breakdown,
+    verdict,
+    failReason: reasons.length > 0 ? reasons.join(' ') : null,
+    flags: antiSpoofReport.flags,
+  }
+}

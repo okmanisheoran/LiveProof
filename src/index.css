@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f3f7f8;
+  color: #102a3a;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+a,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: #99f6e4;
+  color: #082033;
+}
+
+@keyframes challenge-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes result-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes result-badge-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.035);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes result-success-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0);
+  }
+  45% {
+    box-shadow: 0 0 0 8px rgba(94, 234, 212, 0.12);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0);
+  }
+}
+
+@keyframes result-fail-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(252, 165, 165, 0);
+  }
+  45% {
+    box-shadow: 0 0 0 8px rgba(252, 165, 165, 0.1);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(252, 165, 165, 0);
+  }
+}
+
+.challenge-transition {
+  animation: challenge-enter 260ms ease-out both;
+}
+
+.result-card-enter {
+  animation: result-card-enter 420ms ease-out both;
+}
+
+.result-badge-icon {
+  animation: result-badge-in 520ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.result-pass .result-badge-icon {
+  animation:
+    result-badge-in 520ms cubic-bezier(0.2, 0.75, 0.25, 1) both,
+    result-success-glow 900ms ease-out 180ms both;
+}
+
+.result-fail .result-badge-icon {
+  animation:
+    result-badge-in 520ms cubic-bezier(0.2, 0.75, 0.25, 1) both,
+    result-fail-glow 900ms ease-out 180ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
