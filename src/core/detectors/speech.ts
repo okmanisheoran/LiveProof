@@ -224,7 +224,7 @@ export function createSpeechMatcher(runtime: SpeechRuntime) {
       ...INITIAL_SPEECH_STATE,
       status: 'loading',
       message:
-        'Preparing offline speech recognition. The first use downloads a 38 MB model; microphone audio stays on this device.',
+        'Loading the bundled offline speech model (about 38 MB). It is cached on this device after the first use; microphone audio stays on this device.',
     })
 
     try {
@@ -279,7 +279,7 @@ export function createSpeechMatcher(runtime: SpeechRuntime) {
         : stage === 'microphone'
           ? `Microphone could not be started: ${reason}. Check microphone access and retry.`
           : stage === 'model'
-            ? `The offline speech model could not be loaded: ${reason}. Check your connection for the one-time model download, then retry.`
+            ? `The bundled offline speech model could not be loaded: ${reason}. Check your connection to LiveProof and retry.`
             : `Offline speech recognition could not start: ${reason}. Check browser audio support and retry.`,
     })
   }

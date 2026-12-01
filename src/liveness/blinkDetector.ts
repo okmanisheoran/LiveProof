@@ -2,9 +2,9 @@ export const BLINK_BLENDSHAPE_CLOSE_THRESHOLD = 0.5
 export const BLINK_BLENDSHAPE_OPEN_THRESHOLD = 0.3
 export const BLINK_EAR_CLOSE_THRESHOLD = 0.21
 export const BLINK_EAR_OPEN_THRESHOLD = 0.26
-export const BLINK_SMOOTHING_WINDOW = 3
+export const BLINK_SMOOTHING_WINDOW = 2
 export const BLINK_CALIBRATION_DURATION_MS = 1200
-export const BLINK_CALIBRATION_OPEN_BLENDSHAPE_MAX = 0.35
+export const BLINK_CALIBRATION_OPEN_BLENDSHAPE_MAX = 0.45
 export const BLINK_CALIBRATION_OPEN_EAR_MIN = 0.24
 export const BLINK_BASELINE_ADJUSTMENT = 0.15
 export const BLINK_MIN_DURATION_MS = 80
@@ -223,16 +223,6 @@ export function updateBlinkDetector(
     if (isOpen(eyes.mode, eyes.left, eyes.right)) {
       state.calibrationLeft.push(eyes.left)
       state.calibrationRight.push(eyes.right)
-    }
-
-    if (
-      observation.timestamp - state.calibrationStartedAt <
-      BLINK_CALIBRATION_DURATION_MS
-    ) {
-      return getResult(state, false)
-    }
-
-    if (state.calibrationLeft.length > 0) {
       state.baselineLeft =
         state.calibrationLeft.reduce((sum, value) => sum + value, 0) /
         state.calibrationLeft.length
@@ -240,7 +230,13 @@ export function updateBlinkDetector(
         state.calibrationRight.reduce((sum, value) => sum + value, 0) /
         state.calibrationRight.length
     }
-    state.calibrationComplete = true
+
+    if (
+      observation.timestamp - state.calibrationStartedAt >=
+      BLINK_CALIBRATION_DURATION_MS
+    ) {
+      state.calibrationComplete = true
+    }
   }
 
   const left = movingAverage(state.samplesLeft, eyes.left)

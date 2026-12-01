@@ -2,8 +2,7 @@ import workerUrl from '@lichess-org/vosk-browser/dist/vosk.worker.js?url'
 import wasmUrl from '@lichess-org/vosk-browser/dist/vosk.wasm?url'
 import { createSpeechMatcher } from './speech'
 
-const MODEL_URL =
-  'https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-in-0.4.tar.gz'
+const MODEL_URL = '/models/vosk-model-small-en-in-0.4.tar.gz'
 
 export function createVoskSpeechMatcher() {
   return createSpeechMatcher({

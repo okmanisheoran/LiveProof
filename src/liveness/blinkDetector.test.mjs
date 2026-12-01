@@ -56,6 +56,41 @@ test('counts exactly two bilateral blinks and stops at the required count', () =
   assert.equal(state.count, 2)
 })
 
+test('detects a blink immediately instead of ignoring the calibration period', () => {
+  let state = createBlinkDetectorState()
+  state = observe(state, 0, {
+    leftBlendshape: 0.05,
+    rightBlendshape: 0.05,
+  })
+
+  for (const [timestamp, value] of [
+    [50, 0.9],
+    [100, 0.9],
+    [150, 0.05],
+    [200, 0.05],
+  ]) {
+    state = observe(state, timestamp, {
+      leftBlendshape: value,
+      rightBlendshape: value,
+    })
+  }
+
+  assert.equal(state.count, 1)
+})
+
+test('adapts blink thresholds to naturally higher open-eye scores', () => {
+  let state = createBlinkDetectorState()
+  for (let timestamp = 0; timestamp <= 1200; timestamp += 50) {
+    state = observe(state, timestamp, {
+      leftBlendshape: 0.4,
+      rightBlendshape: 0.4,
+    })
+  }
+
+  state = blink(state, 1250, 0.9, 0.4)
+  assert.equal(state.count, 1)
+})
+
 test('does not count partial closures or slow squints', () => {
   let state = calibratedBlendshapeState()
   for (let timestamp = 1250; timestamp <= 1550; timestamp += 50) {
