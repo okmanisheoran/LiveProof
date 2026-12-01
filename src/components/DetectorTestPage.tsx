@@ -54,7 +54,9 @@ function createDetector(
     return detector
   }
 
-  const detector = createReadDigitsDetector(onSpeechStateChange)
+  const detector = createReadDigitsDetector(onSpeechStateChange, {
+    startSpeechRecognitionOnReset: false,
+  })
   detector.reset({
     type: 'readDigits',
     targetDigits: READ_DIGITS_TEST_TARGET,
@@ -124,7 +126,7 @@ export function DetectorTestPage() {
         </p>
       </header>
 
-      <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-slate-100 p-4 shadow-sm sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
             Detector
@@ -135,7 +137,7 @@ export function DetectorTestPage() {
                   chooseDetector(event.target.value)
                 }
               }}
-              className="min-h-11 rounded-lg border border-slate-300 bg-white px-3"
+              className="min-h-11 rounded-lg border border-slate-300 bg-slate-100 px-3"
             >
               <option value="blink">Blink twice</option>
               <option value="headTurn">Turn head</option>
@@ -154,7 +156,7 @@ export function DetectorTestPage() {
                     chooseDirection(event.target.value)
                   }
                 }}
-                className="min-h-11 rounded-lg border border-slate-300 bg-white px-3"
+                className="min-h-11 rounded-lg border border-slate-300 bg-slate-100 px-3"
               >
                 <option value="left">Left</option>
                 <option value="right">Right</option>
@@ -172,8 +174,9 @@ export function DetectorTestPage() {
               </span>
             </p>
             <p className="mt-2 text-xs text-blue-800">
-              Speech processing is provided by your browser and may vary by
-              browser.
+              Start offline speech recognition below, allow microphone access,
+              then read the digits aloud. The first use downloads a 38 MB model;
+              your microphone audio stays on this device.
             </p>
           </div>
         )}
@@ -187,11 +190,13 @@ export function DetectorTestPage() {
               </p>
             ) : (
               <p className="text-slate-600" role="status">
-                {speechState.status === 'matched'
-                  ? `Speech match: ${speechState.matchPercentage}%`
-                  : speechState.status === 'listening'
-                    ? `Listening — match ${speechState.matchPercentage}%`
-                    : 'Speech recognition is ready.'}
+                {speechState.status === 'loading'
+                  ? speechState.message
+                  : speechState.status === 'matched'
+                    ? `Speech match: ${speechState.matchPercentage}%`
+                    : speechState.status === 'listening'
+                      ? `Listening — match ${speechState.matchPercentage}%`
+                      : 'Speech recognition has not started yet.'}
                 {speechState.transcript && (
                   <span className="mt-1 block">
                     Heard: {speechState.transcript}
@@ -199,6 +204,29 @@ export function DetectorTestPage() {
                 )}
               </p>
             )}
+            <button
+              type="button"
+              onClick={() =>
+                detectorRef.current.startSpeechRecognition?.()
+              }
+              disabled={
+                speechState.status === 'loading' ||
+                speechState.status === 'listening' ||
+                speechState.status === 'matched'
+              }
+              className="mt-3 min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {speechState.status === 'unavailable' ||
+              speechState.status === 'denied'
+                ? 'Retry speech recognition'
+                : speechState.status === 'loading'
+                  ? 'Loading speech model...'
+                  : speechState.status === 'matched'
+                    ? 'Speech recognized'
+                    : speechState.status === 'listening'
+                      ? 'Listening...'
+                      : 'Start speech recognition'}
+            </button>
           </div>
         )}
 

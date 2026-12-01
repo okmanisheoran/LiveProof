@@ -1,7 +1,12 @@
-import { SPEECH_MATCH_THRESHOLD_PERCENT } from '../config'
+import { SPEECH_MATCH_THRESHOLD_PERCENT } from '../config.ts'
+import type {
+  KaldiRecognizer,
+  VoskClient,
+} from '@lichess-org/vosk-browser'
 
 export type SpeechRecognitionStatus =
   | 'idle'
+  | 'loading'
   | 'listening'
   | 'matched'
   | 'unavailable'
@@ -15,47 +20,13 @@ export interface SpeechRecognitionState {
   message?: string
 }
 
-interface RecognitionAlternative {
-  transcript: string
+export interface SpeechRuntime {
+  createAudioContext(): AudioContext
+  requestMicrophone(): Promise<MediaStream>
+  loadModel(signal: AbortSignal): Promise<VoskClient>
 }
 
-interface RecognitionResult {
-  0: RecognitionAlternative
-  length: number
-}
-
-interface RecognitionResultList {
-  [index: number]: RecognitionResult
-  length: number
-}
-
-interface RecognitionResultEvent {
-  results: RecognitionResultList
-}
-
-interface RecognitionErrorEvent {
-  error: string
-}
-
-interface BrowserSpeechRecognition {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  onresult: ((event: RecognitionResultEvent) => void) | null
-  onerror: ((event: RecognitionErrorEvent) => void) | null
-  onend: (() => void) | null
-  start(): void
-  abort(): void
-}
-
-interface BrowserSpeechRecognitionConstructor {
-  new (): BrowserSpeechRecognition
-}
-
-interface SpeechRecognitionWindow extends Window {
-  SpeechRecognition?: BrowserSpeechRecognitionConstructor
-  webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor
-}
+type SpeechFailureStage = 'audio' | 'microphone' | 'model' | 'recognizer'
 
 const SPOKEN_DIGITS: Record<string, string> = {
   zero: '0',
@@ -84,6 +55,27 @@ const INITIAL_SPEECH_STATE: SpeechRecognitionState = {
   normalizedTranscript: '',
   matchPercentage: 0,
 }
+
+const DIGIT_GRAMMAR = JSON.stringify([
+  'zero',
+  'oh',
+  'o',
+  'one',
+  'won',
+  'two',
+  'to',
+  'too',
+  'three',
+  'four',
+  'for',
+  'fore',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'ate',
+  'nine',
+])
 
 export function normalizeSpokenDigits(transcript: string): string {
   const tokens = transcript.toLowerCase().match(/[a-z]+|\d+/g) ?? []
@@ -128,31 +120,93 @@ export function calculateMatchPercentage(
   return Math.round((1 - editDistance / comparisonLength) * 100)
 }
 
-export function createSpeechMatcher() {
-  let recognition: BrowserSpeechRecognition | null = null
-  let isRunning = false
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
-  function stop() {
-    const currentRecognition = recognition
-    const shouldAbort = isRunning
-    isRunning = false
-    recognition = null
-    if (!currentRecognition) {
-      return
+function isPermissionError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'NotAllowedError' || error.name === 'SecurityError')
+  )
+}
+
+export function createSpeechMatcher(runtime: SpeechRuntime) {
+  let generation = 0
+  let model: VoskClient | null = null
+  let recognizer: KaldiRecognizer | null = null
+  let stream: MediaStream | null = null
+  let audioContext: AudioContext | null = null
+  let modelLoadController: AbortController | null = null
+  let source: MediaStreamAudioSourceNode | null = null
+  let processor: ScriptProcessorNode | null = null
+  let silentOutput: GainNode | null = null
+
+  function disconnect(node: AudioNode | null) {
+    if (!node) return
+    try {
+      node.disconnect()
+    } catch (error) {
+      console.error('Could not disconnect the speech audio node.', error)
     }
+  }
 
-    currentRecognition.onresult = null
-    currentRecognition.onerror = null
-    currentRecognition.onend = null
-    if (shouldAbort) {
+  function dispose() {
+    const activeLoadController = modelLoadController
+    modelLoadController = null
+    activeLoadController?.abort()
+
+    if (processor) processor.onaudioprocess = null
+    disconnect(source)
+    disconnect(processor)
+    disconnect(silentOutput)
+
+    const activeRecognizer = recognizer
+    recognizer = null
+    if (activeRecognizer) {
       try {
-        currentRecognition.abort()
+        activeRecognizer.remove()
       } catch (error) {
-        if (!(error instanceof Error && error.name === 'InvalidStateError')) {
-          throw error
-        }
+        console.error('Could not remove the speech recognizer.', error)
       }
     }
+
+    const activeModel = model
+    model = null
+    if (activeModel) {
+      try {
+        activeModel.terminate()
+      } catch (error) {
+        console.error('Could not terminate the local speech model.', error)
+      }
+    }
+
+    const activeStream = stream
+    stream = null
+    if (activeStream) {
+      try {
+        activeStream.getTracks().forEach((track) => track.stop())
+      } catch (error) {
+        console.error('Could not stop the speech microphone stream.', error)
+      }
+    }
+
+    const activeContext = audioContext
+    audioContext = null
+    if (activeContext && activeContext.state !== 'closed') {
+      void activeContext.close().catch((error: unknown) => {
+        console.error('Could not close the speech audio context.', error)
+      })
+    }
+
+    source = null
+    processor = null
+    silentOutput = null
+  }
+
+  function stop() {
+    generation += 1
+    dispose()
   }
 
   function start(
@@ -160,126 +214,228 @@ export function createSpeechMatcher() {
     onStateChange: (state: SpeechRecognitionState) => void,
   ) {
     stop()
+    const activeGeneration = generation
     const normalizedTarget = normalizeSpokenDigits(targetDigits)
     if (!/^\d+$/.test(normalizedTarget)) {
       throw new Error('The read-digits challenge must contain digits.')
     }
 
-    const speechWindow = window as SpeechRecognitionWindow
-    const Recognition =
-      speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
-    if (!Recognition) {
-      onStateChange({
-        ...INITIAL_SPEECH_STATE,
-        status: 'unavailable',
-        message:
-          'Speech recognition is not supported in this browser. You can still pass by speaking with visible mouth movement; evidence weight is reduced.',
-      })
-      return
-    }
+    onStateChange({
+      ...INITIAL_SPEECH_STATE,
+      status: 'loading',
+      message:
+        'Preparing offline speech recognition. The first use downloads a 38 MB model; microphone audio stays on this device.',
+    })
 
-    let nextRecognition: BrowserSpeechRecognition
     try {
-      nextRecognition = new Recognition()
-    } catch (error) {
-      onStateChange({
-        ...INITIAL_SPEECH_STATE,
-        status: 'unavailable',
-        message: `Speech recognition could not start: ${error instanceof Error ? error.message : String(error)}. Mouth movement will be used with reduced evidence weight.`,
-      })
-      return
-    }
-
-    nextRecognition.lang = 'en-IN'
-    nextRecognition.continuous = true
-    nextRecognition.interimResults = true
-    recognition = nextRecognition
-    isRunning = true
-    let latestMatchPercentage = 0
-
-    nextRecognition.onresult = (event) => {
-      const transcript = Array.from(
-        { length: event.results.length },
-        (_, index) => event.results[index][0]?.transcript ?? '',
+      audioContext = runtime.createAudioContext()
+      const context = audioContext
+      const contextReady = context.resume().then(
+        () => ({ error: null }),
+        (error: unknown) => ({ error }),
       )
-        .join(' ')
-        .trim()
-      const normalizedTranscript = normalizeSpokenDigits(transcript)
-      latestMatchPercentage = calculateMatchPercentage(
+      void initialize(
+        activeGeneration,
         normalizedTarget,
-        normalizedTranscript,
+        context,
+        contextReady,
+        onStateChange,
       )
-
-      onStateChange({
-        status:
-          latestMatchPercentage >= SPEECH_MATCH_THRESHOLD_PERCENT
-            ? 'matched'
-            : 'listening',
-        transcript,
-        normalizedTranscript,
-        matchPercentage: latestMatchPercentage,
-      })
+    } catch (error) {
+      reportFailure(
+        activeGeneration,
+        error,
+        'audio',
+        '',
+        '',
+        0,
+        onStateChange,
+      )
     }
+  }
 
-    nextRecognition.onerror = (event) => {
-      if (event.error === 'no-speech') {
-        return
-      }
+  function reportFailure(
+    activeGeneration: number,
+    error: unknown,
+    stage: SpeechFailureStage,
+    transcript: string,
+    normalizedTranscript: string,
+    matchPercentage: number,
+    onStateChange: (state: SpeechRecognitionState) => void,
+  ) {
+    if (activeGeneration !== generation) return
 
-      isRunning = false
-      recognition = null
-      const denied =
-        event.error === 'not-allowed' || event.error === 'service-not-allowed'
-      onStateChange({
-        status: denied ? 'denied' : 'unavailable',
-        transcript: '',
-        normalizedTranscript: '',
-        matchPercentage: latestMatchPercentage,
-        message: denied
-          ? 'Speech recognition permission was denied. You can still pass by speaking with visible mouth movement; evidence weight is reduced.'
-          : event.error === 'aborted'
-            ? 'Speech recognition stopped unexpectedly. You can continue with visible mouth movement and reduced evidence weight.'
-            : `Speech recognition is unavailable (${event.error}). You can continue with visible mouth movement and reduced evidence weight.`,
-      })
-    }
+    generation += 1
+    dispose()
+    const denied = stage === 'microphone' && isPermissionError(error)
+    const reason = getErrorMessage(error)
+    onStateChange({
+      status: denied ? 'denied' : 'unavailable',
+      transcript,
+      normalizedTranscript,
+      matchPercentage,
+      message: denied
+        ? 'Microphone permission was denied. Allow microphone access and retry; without it, speech cannot be checked.'
+        : stage === 'microphone'
+          ? `Microphone could not be started: ${reason}. Check microphone access and retry.`
+          : stage === 'model'
+            ? `The offline speech model could not be loaded: ${reason}. Check your connection for the one-time model download, then retry.`
+            : `Offline speech recognition could not start: ${reason}. Check browser audio support and retry.`,
+    })
+  }
 
-    nextRecognition.onend = () => {
-      if (!isRunning) {
-        return
-      }
-
-      isRunning = false
-      recognition = null
-      if (latestMatchPercentage < SPEECH_MATCH_THRESHOLD_PERCENT) {
-        onStateChange({
-          status: 'unavailable',
-          transcript: '',
-          normalizedTranscript: '',
-          matchPercentage: latestMatchPercentage,
-          message:
-            'Speech recognition ended before matching the digits. Continue with visible mouth movement; evidence weight is reduced.',
-        })
-      }
-    }
+  async function initialize(
+    activeGeneration: number,
+    normalizedTarget: string,
+    context: AudioContext,
+    contextReady: Promise<{ error: unknown | null }>,
+    onStateChange: (state: SpeechRecognitionState) => void,
+  ) {
+    let latestTranscript = ''
+    let latestNormalizedTranscript = ''
+    let latestMatchPercentage = 0
+    let finalizedTranscript = ''
+    let failureStage: SpeechFailureStage = 'microphone'
 
     try {
-      nextRecognition.start()
+      const nextStream = await runtime.requestMicrophone()
+      if (activeGeneration !== generation) {
+        nextStream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      stream = nextStream
+
+      failureStage = 'audio'
+      const contextResult = await contextReady
+      if (contextResult.error !== null) {
+        throw contextResult.error
+      }
+
+      failureStage = 'model'
+      const loadController = new AbortController()
+      modelLoadController = loadController
+      const nextModel = await runtime.loadModel(loadController.signal)
+      if (modelLoadController === loadController) {
+        modelLoadController = null
+      }
+      if (activeGeneration !== generation) {
+        nextModel.terminate()
+        return
+      }
+      model = nextModel
+
+      failureStage = 'recognizer'
+      const nextRecognizer = new nextModel.KaldiRecognizer(
+        context.sampleRate,
+        DIGIT_GRAMMAR,
+      )
+      recognizer = nextRecognizer
+      nextRecognizer.on('partialresult', (message) => {
+        if (
+          activeGeneration !== generation ||
+          message.event !== 'partialresult'
+        ) {
+          return
+        }
+
+        updateTranscript(
+          [finalizedTranscript, message.result.partial].filter(Boolean).join(' '),
+        )
+      })
+      nextRecognizer.on('result', (message) => {
+        if (activeGeneration !== generation || message.event !== 'result') {
+          return
+        }
+
+        const finalPart = message.result.text.trim()
+        if (finalPart) {
+          finalizedTranscript = [finalizedTranscript, finalPart]
+            .filter(Boolean)
+            .join(' ')
+        }
+        updateTranscript(finalizedTranscript)
+      })
+      nextRecognizer.on('error', (message) => {
+        if (message.event === 'error') {
+          reportFailure(
+            activeGeneration,
+            new Error(message.error),
+            'recognizer',
+            latestTranscript,
+            latestNormalizedTranscript,
+            latestMatchPercentage,
+            onStateChange,
+          )
+        }
+      })
+
+      failureStage = 'audio'
+      const nextSource = context.createMediaStreamSource(nextStream)
+      const nextProcessor = context.createScriptProcessor(4096, 1, 1)
+      const nextSilentOutput = context.createGain()
+      nextSilentOutput.gain.value = 0
+      source = nextSource
+      processor = nextProcessor
+      silentOutput = nextSilentOutput
+
+      nextProcessor.onaudioprocess = (event) => {
+        if (
+          activeGeneration !== generation ||
+          recognizer !== nextRecognizer
+        ) {
+          return
+        }
+        try {
+          nextRecognizer.acceptWaveform(event.inputBuffer)
+        } catch (error) {
+          reportFailure(
+            activeGeneration,
+            error,
+            'recognizer',
+            latestTranscript,
+            latestNormalizedTranscript,
+            latestMatchPercentage,
+            onStateChange,
+          )
+        }
+      }
+      nextSource.connect(nextProcessor)
+      nextProcessor.connect(nextSilentOutput)
+      nextSilentOutput.connect(context.destination)
+
+      if (activeGeneration !== generation) return
+
       onStateChange({
         ...INITIAL_SPEECH_STATE,
         status: 'listening',
       })
     } catch (error) {
-      isRunning = false
-      recognition = null
-      const errorName = error instanceof Error ? error.name : ''
-      const denied =
-        errorName === 'NotAllowedError' || errorName === 'SecurityError'
+      reportFailure(
+        activeGeneration,
+        error,
+        failureStage,
+        latestTranscript,
+        latestNormalizedTranscript,
+        latestMatchPercentage,
+        onStateChange,
+      )
+    }
+
+    function updateTranscript(transcript: string) {
+      latestTranscript = transcript.trim()
+      latestNormalizedTranscript = normalizeSpokenDigits(latestTranscript)
+      latestMatchPercentage = calculateMatchPercentage(
+        normalizedTarget,
+        latestNormalizedTranscript,
+      )
       onStateChange({
-        ...INITIAL_SPEECH_STATE,
-        status: denied ? 'denied' : 'unavailable',
-        message: denied
-          ? 'Speech recognition permission was denied. You can still pass by speaking with visible mouth movement; evidence weight is reduced.'
-          : `Speech recognition could not start: ${error instanceof Error ? error.message : String(error)}. Mouth movement will be used with reduced evidence weight.`,
+        status:
+          latestMatchPercentage >= SPEECH_MATCH_THRESHOLD_PERCENT
+            ? 'matched'
+            : 'listening',
+        transcript: latestTranscript,
+        normalizedTranscript: latestNormalizedTranscript,
+        matchPercentage: latestMatchPercentage,
       })
     }
   }

@@ -12,6 +12,7 @@ import type { CameraStatus, Signals, VisionStatus } from '../types'
 
 interface CameraViewProps {
   autoStart?: boolean
+  embedded?: boolean
   onSignals?: (signals: Signals) => void
   onFatalError?: (message: string) => void
 }
@@ -71,7 +72,7 @@ function drawLandmarks(
   height: number,
 ) {
   context.clearRect(0, 0, width, height)
-  context.fillStyle = 'rgba(190, 245, 255, 0.8)'
+  context.fillStyle = 'rgba(255, 255, 255, 0.8)'
 
   for (const face of result.faceLandmarks) {
     for (const landmark of face) {
@@ -89,6 +90,7 @@ function getVisionErrorMessage(error: unknown): string {
 
 export function CameraView({
   autoStart = false,
+  embedded = false,
   onSignals,
   onFatalError,
 }: CameraViewProps) {
@@ -388,7 +390,7 @@ export function CameraView({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== 'd' || event.repeat) {
+      if (embedded || event.key.toLowerCase() !== 'd' || event.repeat) {
         return
       }
 
@@ -406,7 +408,7 @@ export function CameraView({
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [embedded])
 
   useEffect(() => {
     const video = videoRef.current
@@ -431,8 +433,18 @@ export function CameraView({
           : 'Start camera'
 
   return (
-    <section className="w-full max-w-xl rounded-3xl border border-[#dce7eb] bg-white p-3 shadow-xl shadow-[#0b293b]/10 sm:p-4">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#061522]">
+    <section
+      className={
+        embedded
+          ? 'h-full w-full bg-black'
+          : 'w-full max-w-xl rounded-3xl border border-slate-200 bg-slate-100 p-3 shadow-xl shadow-black/10 sm:p-4'
+      }
+    >
+      <div
+        className={`relative overflow-hidden bg-black ${
+          embedded ? 'h-full w-full' : 'aspect-[4/3] rounded-2xl'
+        }`}
+      >
         {stream ? (
           <>
             <video
@@ -451,11 +463,11 @@ export function CameraView({
               className="pointer-events-none absolute inset-0 h-full w-full object-cover [transform:scaleX(-1)]"
             />
             <div className="pointer-events-none absolute left-3 right-3 top-3 flex items-center justify-between gap-2 text-[11px] font-semibold text-white sm:left-4 sm:right-4 sm:top-4">
-              <span className="rounded-full border border-white/15 bg-[#071b2c]/80 px-3 py-2 backdrop-blur">
+              <span className="rounded-full border border-white/15 bg-slate-100/80 px-3 py-2 backdrop-blur">
                 {signals?.faceCount ?? 0}{' '}
                 {signals?.faceCount === 1 ? 'face' : 'faces'} detected
               </span>
-              <span className="rounded-full border border-white/15 bg-[#071b2c]/80 px-3 py-2 backdrop-blur">
+              <span className="rounded-full border border-white/15 bg-slate-100/80 px-3 py-2 backdrop-blur">
                 {Math.round(signals?.fps ?? 0)} FPS
               </span>
             </div>
@@ -466,34 +478,41 @@ export function CameraView({
               <div
                 className={`h-[78%] w-[46%] rounded-[50%] border-2 border-dashed transition-all duration-300 sm:w-[42%] ${
                   isFacePositioned
-                    ? 'border-teal-300 bg-teal-300/5 shadow-[0_0_30px_rgba(45,212,191,0.28)]'
-                    : 'border-white/75 bg-white/[0.03]'
+                    ? 'border-emerald-300 bg-emerald-300/10 shadow-[0_0_30px_rgba(16,185,129,0.35)]'
+                    : 'border-red-400 bg-red-400/5 shadow-[0_0_24px_rgba(248,113,113,0.2)]'
                 }`}
               />
             </div>
             <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 sm:bottom-4">
               <span
+                role="status"
                 className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-2 text-[11px] font-semibold backdrop-blur ${
                   isFacePositioned
-                    ? 'border-teal-300/30 bg-[#062c32]/85 text-teal-100'
-                    : 'border-white/15 bg-[#071b2c]/80 text-white'
+                    ? 'border-emerald-300/40 bg-emerald-950/75 text-emerald-100'
+                    : 'border-red-300/40 bg-red-950/75 text-red-100'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    isFacePositioned ? 'bg-teal-300' : 'bg-white/70'
+                    isFacePositioned ? 'bg-emerald-300' : 'bg-red-300'
                   }`}
                 />
                 {isFacePositioned
                   ? 'Face positioned'
                   : showMoveCloser
                     ? 'Move closer to the camera'
-                    : 'Fit your face inside the guide'}
+                    : signals?.faceCount === 0
+                      ? 'No face detected'
+                      : (signals?.faceCount ?? 0) > 1
+                        ? 'Keep one face in frame'
+                        : (signals?.faceHeight ?? 0) < PRECHECK_FACE_MIN_HEIGHT
+                          ? 'Move closer to the camera'
+                          : 'Center your face inside the guide'}
               </span>
             </div>
             {visionStatus === 'loading' && (
               <p
-                className="absolute left-3 top-14 rounded-full border border-white/15 bg-[#071b2c]/85 px-3 py-2 text-xs text-white backdrop-blur sm:left-4 sm:top-16"
+                className="absolute left-3 top-14 rounded-full border border-white/15 bg-slate-100/85 px-3 py-2 text-xs text-white backdrop-blur sm:left-4 sm:top-16"
                 role="status"
               >
                 Loading face tracking model...
@@ -501,8 +520,8 @@ export function CameraView({
             )}
           </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-300">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-teal-300">
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-700">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-800">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
@@ -527,63 +546,74 @@ export function CameraView({
         )}
       </div>
 
-      <div className="mt-4 flex flex-col gap-3">
-        {status === 'ready' && visionStatus === 'ready' && (
-          <p className="flex items-center gap-2 text-sm font-medium text-teal-800" role="status">
-            <span className="h-2 w-2 rounded-full bg-teal-500" />
-            Face tracking is running on this device.
-          </p>
-        )}
-        {errorMessage && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-            {errorMessage}
-          </p>
-        )}
-        {modelError && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-            {modelError}
-          </p>
-        )}
-        {visionStatus === 'error' && (
+      {!embedded && (
+        <div className="mt-4 flex flex-col gap-3">
+          {status === 'ready' && visionStatus === 'ready' && (
+            <p
+              className="flex items-center gap-2 text-sm font-medium text-teal-800"
+              role="status"
+            >
+              <span className="h-2 w-2 rounded-full bg-teal-500" />
+              Face tracking is running on this device.
+            </p>
+          )}
+          {errorMessage && (
+            <p
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              role="alert"
+            >
+              {errorMessage}
+            </p>
+          )}
+          {modelError && (
+            <p
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              role="alert"
+            >
+              {modelError}
+            </p>
+          )}
+          {visionStatus === 'error' && (
+            <button
+              type="button"
+              onClick={() => void initializeVision()}
+              className="min-h-11 rounded-xl border border-red-300 px-5 py-2.5 font-semibold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            >
+              Retry face tracking
+            </button>
+          )}
+          {!autoStart && (
+            <button
+              type="button"
+              onClick={() => void startCamera()}
+              disabled={status === 'requesting'}
+              className="min-h-11 rounded-xl bg-slate-200 px-5 py-2.5 font-semibold text-white transition-colors hover:bg-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-wait disabled:opacity-60"
+            >
+              {cameraButtonLabel}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => void initializeVision()}
-            className="min-h-11 rounded-xl border border-red-300 px-5 py-2.5 font-semibold text-red-800 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            aria-expanded={showDebug}
+            aria-controls="signal-debug-panel"
+            onClick={() => setShowDebug((isVisible) => !isVisible)}
+            className="min-h-11 rounded-xl border border-slate-200 px-5 py-2.5 font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
           >
-            Retry face tracking
+            {showDebug ? 'Hide debug values (D)' : 'Show debug values (D)'}
           </button>
-        )}
-        {!autoStart && (
-          <button
-            type="button"
-            onClick={() => void startCamera()}
-            disabled={status === 'requesting'}
-            className="min-h-11 rounded-xl bg-[#0d3545] px-5 py-2.5 font-semibold text-white transition-colors hover:bg-[#102f43] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-wait disabled:opacity-60"
-          >
-            {cameraButtonLabel}
-          </button>
-        )}
-        <button
-          type="button"
-          aria-expanded={showDebug}
-          aria-controls="signal-debug-panel"
-          onClick={() => setShowDebug((isVisible) => !isVisible)}
-          className="min-h-11 rounded-xl border border-[#dce7eb] px-5 py-2.5 font-semibold text-[#294455] transition-colors hover:bg-[#f4f8f9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
-        >
-          {showDebug ? 'Hide debug values (D)' : 'Show debug values (D)'}
-        </button>
-      </div>
+        </div>
+      )}
 
-      {showDebug && (
+      {!embedded && showDebug && (
         <dl
           id="signal-debug-panel"
           aria-label="Live signal values"
-          className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-[#f3f7f8] p-4 text-sm sm:grid-cols-3"
+          className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 text-sm sm:grid-cols-3"
         >
           {SIGNAL_FIELDS.map(({ key, label }) => (
             <div key={key}>
               <dt className="text-slate-500">{label}</dt>
-              <dd className="font-mono font-medium text-[#102a3a]">
+              <dd className="font-mono font-medium text-slate-900">
                 {signals?.[key]?.toFixed(key === 't' ? 0 : 2) ?? '—'}
               </dd>
             </div>

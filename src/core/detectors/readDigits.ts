@@ -4,10 +4,8 @@ import {
 } from '../config'
 import type { Signals } from '../../types'
 import { createMouthDetector } from './mouth'
-import {
-  createSpeechMatcher,
-  type SpeechRecognitionState,
-} from './speech'
+import { createVoskSpeechMatcher } from './voskSpeech'
+import type { SpeechRecognitionState } from './speech'
 import type {
   Detector,
   DetectorChallenge,
@@ -23,11 +21,24 @@ const INITIAL_SPEECH_STATE: SpeechRecognitionState = {
 
 export function createReadDigitsDetector(
   onSpeechStateChange?: (state: SpeechRecognitionState) => void,
+  options: { startSpeechRecognitionOnReset?: boolean } = {},
 ): Detector {
   const mouthDetector = createMouthDetector()
-  const speechMatcher = createSpeechMatcher()
+  const speechMatcher = createVoskSpeechMatcher()
   let speechState = INITIAL_SPEECH_STATE
+  let targetDigits: string | null = null
   let passed = false
+
+  function startSpeechRecognition() {
+    if (!targetDigits) return
+
+    speechState = INITIAL_SPEECH_STATE
+    onSpeechStateChange?.(speechState)
+    speechMatcher.start(targetDigits, (nextState) => {
+      speechState = nextState
+      onSpeechStateChange?.(nextState)
+    })
+  }
 
   return {
     reset(challenge: DetectorChallenge) {
@@ -38,13 +49,15 @@ export function createReadDigitsDetector(
       speechMatcher.stop()
       mouthDetector.reset()
       passed = false
+      targetDigits = challenge.targetDigits
       speechState = INITIAL_SPEECH_STATE
       onSpeechStateChange?.(speechState)
-      speechMatcher.start(challenge.targetDigits, (nextState) => {
-        speechState = nextState
-        onSpeechStateChange?.(nextState)
-      })
+      if (options.startSpeechRecognitionOnReset !== false) {
+        startSpeechRecognition()
+      }
     },
+
+    startSpeechRecognition,
 
     update(signals: Signals): DetectorUpdate {
       const mouthActivity = mouthDetector.update(signals)

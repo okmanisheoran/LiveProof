@@ -150,7 +150,7 @@ export function AttemptLog() {
 
       <section
         aria-label="Attempt log controls"
-        className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4"
+        className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-slate-100 p-4"
       >
         <label className="flex flex-col gap-1 text-sm font-medium">
           Filter results
@@ -166,7 +166,7 @@ export function AttemptLog() {
                 setFilter(nextFilter)
               }
             }}
-            className="min-h-10 rounded-lg border border-slate-300 bg-white px-3"
+            className="min-h-10 rounded-lg border border-slate-300 bg-slate-100 px-3"
           >
             <option value="ALL">All attempts</option>
             <option value="PASS">PASS</option>
@@ -178,7 +178,7 @@ export function AttemptLog() {
             type="button"
             onClick={exportCsv}
             disabled={visibleAttempts.length === 0}
-            className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-10 rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Export CSV
           </button>
@@ -217,7 +217,7 @@ export function AttemptLog() {
             : `No ${filter} attempts found.`}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-100">
           <table className="w-full min-w-[720px] border-collapse text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

@@ -37,7 +37,7 @@ const GAUGE_RADIUS = 50
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS
 
 function getFlagClassName(flag: AntiSpoofFlag): string {
-  return flag.severity === 'critical' ? 'text-red-700' : 'text-amber-800'
+  return flag.severity === 'critical' ? 'text-[#fca5a5]' : 'text-[#fcd34d]'
 }
 
 export function ResultCard({
@@ -61,24 +61,26 @@ export function ResultCard({
   return (
     <section
       aria-label="Verification result"
-      className={`result-card-enter w-full overflow-hidden rounded-3xl border bg-white shadow-xl shadow-[#0b293b]/10 ${
+      className={`result-card-enter w-full overflow-hidden rounded-3xl border bg-[#111827] shadow-xl shadow-black/20 ${
         isPass
-          ? 'result-pass border-teal-200'
-          : 'result-fail border-red-200'
+          ? 'result-pass border-[#14532d]'
+          : 'result-fail border-[#7f1d1d]'
       }`}
     >
-      <header className="grid gap-6 bg-[#0b2638] p-5 text-white sm:p-8 md:grid-cols-[1fr_auto] md:items-center md:p-10">
+      <header className="grid gap-6 bg-[#151d2b] p-5 text-white sm:p-8 md:grid-cols-[1fr_auto] md:items-center md:p-10">
         <div>
           <div
             className={`result-badge-icon inline-flex items-center gap-3 rounded-2xl border px-4 py-3 ${
               isPass
-                ? 'border-teal-300/30 bg-teal-300/10 text-teal-200'
-                : 'border-red-300/30 bg-red-300/10 text-red-200'
+                ? 'border-[#22c55e]/30 bg-[#22c55e]/10 text-[#86efac]'
+                : 'border-[#ef4444]/30 bg-[#ef4444]/10 text-[#fca5a5]'
             }`}
           >
             <span
               className={`flex h-11 w-11 items-center justify-center rounded-full ${
-                isPass ? 'bg-teal-300 text-[#082b34]' : 'bg-red-300 text-[#3d1118]'
+                isPass
+                  ? 'bg-[#22c55e] text-[#052e16]'
+                  : 'bg-[#ef4444] text-white'
               }`}
             >
               {isPass ? (
@@ -126,9 +128,7 @@ export function ResultCard({
             {isPass ? 'You’re verified.' : 'Verification not passed'}
           </h2>
           <p
-            className={`mt-2 max-w-xl text-sm leading-6 ${
-              isPass ? 'text-slate-300' : 'text-red-100'
-            }`}
+            className="mt-2 max-w-xl text-sm leading-6 text-[#cbd5e1]"
             role={isPass ? undefined : 'alert'}
           >
             {scoringResult.failReason ??
@@ -156,7 +156,7 @@ export function ResultCard({
                 cy="60"
                 r={GAUGE_RADIUS}
                 fill="none"
-                stroke="rgba(255,255,255,0.12)"
+                stroke="#263244"
                 strokeWidth="8"
               />
               <circle
@@ -164,7 +164,7 @@ export function ResultCard({
                 cy="60"
                 r={GAUGE_RADIUS}
                 fill="none"
-                stroke={isPass ? '#5eead4' : '#fca5a5'}
+                stroke={isPass ? '#22c55e' : '#ef4444'}
                 strokeWidth="8"
                 strokeLinecap="round"
                 strokeDasharray={GAUGE_CIRCUMFERENCE}
@@ -176,7 +176,7 @@ export function ResultCard({
               <span className="font-mono text-3xl font-bold tabular-nums text-white sm:text-4xl">
                 {displayedConfidence.toFixed(1)}
               </span>
-              <span className="mt-0.5 text-xs font-medium text-slate-300">
+              <span className="mt-0.5 text-xs font-medium text-[#94a3b8]">
                 confidence
               </span>
             </div>
@@ -188,14 +188,14 @@ export function ResultCard({
         <section aria-label="Confidence breakdown">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7dd3c7]">
                 Score details
               </p>
-              <h3 className="mt-1 text-lg font-bold text-[#102a3a]">
+              <h3 className="mt-1 text-lg font-bold text-white">
                 Confidence breakdown
               </h3>
             </div>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-[#94a3b8]">
               Weighted contribution to final score
             </span>
           </div>
@@ -205,10 +205,10 @@ export function ResultCard({
               return (
                 <div key={metric}>
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-                    <dt className="font-semibold text-[#294455]">
+                    <dt className="font-semibold text-[#cbd5e1]">
                       {METRIC_LABELS[metric]}
                     </dt>
-                    <dd className="font-mono text-xs text-slate-600 sm:text-sm">
+                    <dd className="font-mono text-xs text-[#94a3b8] sm:text-sm">
                       {details.score}% score · {details.weight}% weight ·{' '}
                       {details.contribution}% added
                     </dd>
@@ -219,14 +219,10 @@ export function ResultCard({
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={details.score}
-                    className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#e7eff1]"
+                    className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#263244]"
                   >
                     <div
-                      className={`h-full rounded-full transition-[width] duration-700 ease-out motion-reduce:transition-none ${
-                        metric === 'challengeCompletion'
-                          ? 'bg-[#0d3545]'
-                          : 'bg-teal-500'
-                      }`}
+                      className="h-full rounded-full bg-[#60a5fa] transition-[width] duration-700 ease-out motion-reduce:transition-none"
                       style={{
                         width: `${hasAnimated ? details.score : 0}%`,
                       }}
@@ -240,10 +236,10 @@ export function ResultCard({
 
         <section aria-label="Challenge checklist">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7dd3c7]">
               Session steps
             </p>
-            <h3 className="mt-1 text-lg font-bold text-[#102a3a]">
+            <h3 className="mt-1 text-lg font-bold text-white">
               Challenge checklist
             </h3>
           </div>
@@ -257,10 +253,10 @@ export function ResultCard({
                   key={`${challenge.type}-${index}`}
                   className={`flex min-w-0 items-center gap-3 rounded-2xl border p-4 ${
                     passed
-                      ? 'border-teal-100 bg-teal-50/60'
+                      ? 'border-[#14532d] bg-[#10251b]'
                       : result
-                        ? 'border-red-100 bg-red-50/60'
-                        : 'border-slate-200 bg-[#f7f9fa]'
+                        ? 'border-[#7f1d1d] bg-[#2a1418]'
+                        : 'border-[#334155] bg-[#151d2b]'
                   }`}
                 >
                   <span
@@ -273,19 +269,19 @@ export function ResultCard({
                     }
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                       passed
-                        ? 'bg-teal-500 text-white'
+                        ? 'bg-[#22c55e] text-[#052e16]'
                         : result
-                          ? 'bg-red-100 text-red-700'
-                          : 'bg-slate-200 text-slate-600'
+                          ? 'bg-[#fee2e2] text-[#b91c1c]'
+                          : 'bg-[#263244] text-[#94a3b8]'
                     }`}
                   >
                     {passed ? '✓' : result ? '×' : '–'}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#183648]">
+                    <span className="block text-sm font-semibold text-white">
                       {getChallengeInstruction(challenge)}
                     </span>
-                    <span className="mt-1 block text-xs text-slate-500">
+                    <span className="mt-1 block text-xs text-[#94a3b8]">
                       {passed
                         ? `Passed in ${(result.latencyMs / 1000).toFixed(1)}s`
                         : result
@@ -301,7 +297,7 @@ export function ResultCard({
 
         {scoringResult.flags.length > 0 && (
           <section aria-label="Anti-spoof flags">
-            <h3 className="text-lg font-bold text-[#102a3a]">
+            <h3 className="text-lg font-bold text-white">
               Signals noted
             </h3>
             <ul className="mt-3 space-y-2">
@@ -310,8 +306,8 @@ export function ResultCard({
                   key={flag.code}
                   className={`rounded-xl px-4 py-3 text-sm ${
                     flag.severity === 'critical'
-                      ? 'bg-red-50'
-                      : 'bg-amber-50'
+                      ? 'border border-[#7f1d1d] bg-[#2a1418]'
+                      : 'border border-[#78350f] bg-[#2b2114]'
                   } ${getFlagClassName(flag)}`}
                 >
                   {flag.severity === 'critical' ? 'Critical' : 'Warning'}:{' '}
@@ -322,14 +318,14 @@ export function ResultCard({
           </section>
         )}
 
-        <div className="flex flex-col-reverse gap-3 border-t border-[#e7eff1] pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-5 text-slate-500">
+        <div className="flex flex-col-reverse gap-3 border-t border-[#263244] pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs leading-5 text-[#94a3b8]">
             Your verification result was calculated locally in this browser.
           </p>
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-teal-500 px-6 py-3 font-bold text-[#062430] shadow-md shadow-teal-900/10 transition-colors hover:bg-teal-400 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#22c55e] px-6 py-3 font-bold text-[#052e16] shadow-md shadow-black/10 transition-colors hover:bg-[#4ade80] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22c55e]"
           >
             Retry verification
             <svg

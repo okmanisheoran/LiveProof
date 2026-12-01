@@ -5,6 +5,9 @@ import type { Signals } from '../types'
 import { CameraView } from './CameraView'
 import { ResultCard } from './ResultCard'
 import { useSession } from '../store/useSession'
+import { MacbookPro } from './ui/macbook-pro'
+import { WarpCarousel } from './ui/warp-carousel'
+import UnicornScene from 'unicornstudio/react'
 
 function formatCountdown(milliseconds: number, precision = 0): string {
   return Math.max(0, milliseconds / 1000).toFixed(precision)
@@ -31,11 +34,18 @@ export function ChallengePanel() {
   const failSession = useSession((state) => state.failSession)
   const [now, setNow] = useState(0)
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false)
+  const [isResultToastDismissed, setIsResultToastDismissed] = useState(false)
+  const [sceneError, setSceneError] = useState<string | null>(null)
   const howItWorksButtonRef = useRef<HTMLButtonElement>(null)
   const howItWorksCloseRef = useRef<HTMLButtonElement>(null)
   const howItWorksDialogRef = useRef<HTMLElement>(null)
   const isActive = status === 'PRECHECK' || status === 'RUNNING'
   const activeChallenge = challenges[currentChallengeIndex]
+
+  const handleStartSession = useCallback(() => {
+    setIsResultToastDismissed(false)
+    startSession()
+  }, [startSession])
 
   useEffect(() => {
     if (!isActive) {
@@ -123,6 +133,10 @@ export function ChallengePanel() {
     [failSession],
   )
 
+  const isPreparingSpeech =
+    status === 'RUNNING' &&
+    activeChallenge?.type === 'READ_DIGITS' &&
+    challengeDeadlineAt === null
   const countdownMs =
     status === 'PRECHECK'
       ? PRECHECK_HOLD_MS - precheckElapsedMs
@@ -132,7 +146,9 @@ export function ChallengePanel() {
   const countdown =
     status === 'PRECHECK'
       ? formatCountdown(countdownMs, 1)
-      : formatCountdown(countdownMs)
+      : isPreparingSpeech
+        ? '--'
+        : formatCountdown(countdownMs)
   const progress =
     status === 'PRECHECK'
       ? Math.min(precheckElapsedMs / PRECHECK_HOLD_MS, 1)
@@ -149,130 +165,82 @@ export function ChallengePanel() {
     status === 'PRECHECK'
       ? progress
       : status === 'RUNNING'
-        ? 1 -
-          Math.max(0, Math.min(countdownMs, SESSION_CHALLENGE_TIMEOUT_MS)) /
-            SESSION_CHALLENGE_TIMEOUT_MS
+        ? isPreparingSpeech
+          ? 0
+          : 1 -
+            Math.max(0, Math.min(countdownMs, SESSION_CHALLENGE_TIMEOUT_MS)) /
+              SESSION_CHALLENGE_TIMEOUT_MS
         : 0
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-6xl flex-col gap-7 px-4 py-8 text-[#102a3a] sm:py-10">
+    <main
+      className={
+        status === 'IDLE'
+          ? 'w-full bg-[#090909]'
+          : 'mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-7xl flex-col gap-7 px-4 py-8 text-white sm:px-6 sm:py-10'
+      }
+    >
       {status === 'IDLE' && (
-        <section className="relative isolate overflow-hidden rounded-[2rem] bg-[#071b2c] px-6 py-10 text-white shadow-2xl shadow-[#0b293b]/15 sm:px-10 sm:py-14 lg:px-14 lg:py-16">
+        <section
+          aria-label="Start verification"
+          className="relative isolate flex h-[calc(100vh-64px)] min-h-[480px] w-full items-center justify-center overflow-hidden bg-[#090909] px-5 py-12 text-center text-white"
+        >
           <div
             aria-hidden="true"
-            className="absolute -right-28 -top-32 -z-10 h-96 w-96 rounded-full bg-teal-400/10 blur-3xl"
-          />
-          <div className="grid items-center gap-8 md:grid-cols-[1.15fr_0.85fr] lg:gap-10">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-teal-300/25 bg-teal-300/10 px-3.5 py-2 text-xs font-semibold tracking-wide text-teal-100">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  className="h-4 w-4"
-                >
-                  <path
-                    d="M10 2.5 16 5v4.3c0 3.8-2.5 6.7-6 8.2-3.5-1.5-6-4.4-6-8.2V5l6-2.5Z"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="m7.5 9.8 1.7 1.7 3.5-3.7"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                Video never leaves your device
-              </span>
-              <p className="mt-8 text-xs font-semibold uppercase tracking-[0.22em] text-teal-300">
-                Private, on-device verification
+            className="pointer-events-none absolute inset-0 z-0"
+          >
+            <UnicornScene
+              projectId="ICNJIsKspa5kDY3j4Obj"
+              width="100%"
+              height="100%"
+              scale={0.75}
+              lazyLoad
+              className="h-full w-full"
+              style={{ position: 'absolute', inset: 0 }}
+              placeholder={<div className="h-full w-full bg-[#090909]" />}
+              onLoad={() => setSceneError(null)}
+              onError={(error) => setSceneError(error.message)}
+            />
+          </div>
+          <div className="relative z-10 flex max-w-5xl flex-col items-center">
+            <h1 className="max-w-4xl text-5xl font-semibold leading-[1.05] tracking-tight text-white drop-shadow-[0_3px_18px_rgba(0,0,0,0.9)] sm:text-6xl md:text-7xl lg:text-8xl">
+              Are you really human?
+            </h1>
+            <div className="mt-6 max-w-2xl text-base leading-relaxed text-[#e2e8f0] drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] sm:text-lg">
+              <p>
+                Complete a few quick liveness checks to confirm there&apos;s a
+                real person behind the screen.{' '}
+                Your camera is analyzed on this device only; video never leaves
+                your browser.
               </p>
-              <h1 className="mt-3 text-5xl font-bold tracking-tight sm:text-6xl">
-                LiveProof
-              </h1>
-              <p className="mt-4 text-xl font-medium text-slate-200 sm:text-2xl">
-                Prove you&apos;re human. Privately.
-              </p>
-              <p className="mt-5 max-w-lg text-sm leading-7 text-slate-300 sm:text-base">
-                Complete a few quick liveness checks. Your camera is used only
-                to verify you in this browser—frames are never uploaded.
-              </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => startSession()}
-                  className="inline-flex min-h-14 items-center justify-center gap-3 rounded-2xl bg-teal-300 px-7 py-4 text-base font-bold text-[#062430] shadow-lg shadow-teal-950/20 transition hover:bg-teal-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200"
-                >
+            </div>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleStartSession}
+                className="relative inline-flex h-12 overflow-hidden rounded-full p-[1px] focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-50"
+              >
+                <span className="absolute inset-[-1000%] animate-[spin_2s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,#E2CBFF_0%,#393BB2_50%,#E2CBFF_100%)]" />
+                <span className="inline-flex h-full w-full cursor-pointer items-center justify-center rounded-full bg-[#020617] px-3 py-1 text-sm font-medium text-white backdrop-blur-3xl">
                   Start verification
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    className="h-5 w-5"
-                  >
-                    <path
-                      d="M4 10h12m-5-5 5 5-5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsHowItWorksOpen(true)}
-                  className="min-h-12 rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-slate-100 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-200"
-                >
-                  How it works
-                </button>
-              </div>
-              <p className="mt-4 text-xs text-slate-400">
-                No account required · No video upload
-              </p>
-            </div>
-
-            <div
-              aria-hidden="true"
-              className="relative mx-auto flex aspect-square w-full max-w-sm items-center justify-center"
-            >
-              <div className="absolute inset-5 rounded-full border border-teal-300/10" />
-              <div className="absolute inset-12 rounded-full border border-teal-300/15" />
-              <div className="absolute inset-[4.5rem] rounded-full border border-dashed border-teal-300/30" />
-              <div className="relative flex h-48 w-48 items-center justify-center rounded-full border border-teal-200/20 bg-gradient-to-br from-teal-300/15 to-sky-400/5 shadow-[0_0_80px_rgba(45,212,191,0.12)]">
-                <svg
-                  viewBox="0 0 120 120"
-                  fill="none"
-                  className="h-28 w-28 text-teal-200"
-                >
-                  <path
-                    d="M60 13c-16.5 0-30 13.5-30 30v5c-5.5 3.5-9 9.5-9 16.5V87c0 5 4 9 9 9h60c5 0 9-4 9-9V64.5c0-7-3.5-13-9-16.5v-5c0-16.5-13.5-30-30-30Z"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M45 55h.1M75 55h.1M47 74c7 6 19 6 26 0"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M60 13c16.5 0 30 13.5 30 30v5c5.5 3.5 9 9.5 9 16.5V87c0 5-4 9-9 9"
-                    stroke="#5eead4"
-                    strokeWidth="2"
-                  />
-                </svg>
-              </div>
-              <div className="absolute bottom-7 right-0 flex items-center gap-2 rounded-2xl border border-white/10 bg-[#102b3e]/90 px-4 py-3 shadow-xl backdrop-blur">
-                <span className="h-2 w-2 rounded-full bg-teal-300 shadow-[0_0_12px_rgba(94,234,212,0.8)]" />
-                <span className="text-xs font-semibold text-slate-100">
-                  Processed on device
                 </span>
-              </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsHowItWorksOpen(true)}
+                className="min-h-12 rounded-xl border border-white/40 bg-black/30 px-5 py-3 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-black/50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              >
+                How it works
+              </button>
             </div>
+            {sceneError && (
+              <p
+                className="mt-6 max-w-2xl rounded-xl bg-black/75 px-4 py-3 text-sm text-white"
+                role="alert"
+              >
+                The animated background could not be loaded: {sceneError}
+              </p>
+            )}
           </div>
         </section>
       )}
@@ -282,9 +250,9 @@ export function ChallengePanel() {
           <section
             key={`banner-${status === 'PRECHECK' ? 'precheck' : currentChallengeIndex}`}
             aria-live="polite"
-            className="challenge-transition rounded-3xl bg-[#0b2638] px-5 py-6 text-white shadow-xl shadow-[#0b293b]/10 sm:px-8 sm:py-7"
+            className="challenge-transition rounded-3xl border border-[#263244] bg-[#111827] px-5 py-6 text-white shadow-xl shadow-black/20 sm:px-8 sm:py-7"
           >
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-300">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7dd3c7]">
               {status === 'PRECHECK'
                 ? 'Camera precheck'
                 : `Liveness check · ${currentChallengeIndex + 1} of ${challenges.length}`}
@@ -292,36 +260,47 @@ export function ChallengePanel() {
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
               {instruction}
             </h1>
-            <p className="mt-2 text-sm text-slate-300">
+            <p className="mt-2 text-sm text-[#94a3b8]">
               {status === 'PRECHECK'
                 ? 'Center your face in the guide and hold still for a moment.'
                 : 'Follow the instruction before the timer runs out.'}
             </p>
           </section>
 
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
-            <CameraView
-              autoStart
-              onSignals={handleSignals}
-              onFatalError={handleFatalError}
-            />
+          <div className="grid items-center gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
+            <div className="mx-auto w-full max-w-[820px]">
+              <div className="relative aspect-[13/8] w-full">
+                <MacbookPro
+                  aria-hidden="true"
+                  className="absolute inset-0 h-full w-full text-[#080b12] drop-shadow-[0_24px_36px_rgba(0,0,0,0.35)]"
+                />
+                <div className="absolute left-[11.46%] top-[5.33%] h-[80.96%] w-[77.11%] overflow-hidden rounded-[0.8%] bg-black">
+                  <CameraView
+                    autoStart
+                    embedded
+                    onSignals={handleSignals}
+                    onFatalError={handleFatalError}
+                  />
+                </div>
+              </div>
+            </div>
 
             <section
               key={`progress-${status === 'PRECHECK' ? 'precheck' : currentChallengeIndex}`}
-              className="challenge-transition w-full rounded-3xl border border-[#dce7eb] bg-white p-5 shadow-xl shadow-[#0b293b]/10 sm:p-7"
+              className="challenge-transition w-full rounded-3xl border border-[#263244] bg-[#111827] p-5 shadow-xl shadow-black/20 sm:p-7"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7dd3c7]">
                     {status === 'PRECHECK' ? 'Get ready' : 'Verification'}
                   </p>
-                  <h2 className="mt-1 text-lg font-bold text-[#102a3a]">
+                  <h2 className="mt-1 text-lg font-bold text-white">
                     {status === 'PRECHECK'
                       ? 'Position your face'
                       : `Challenge ${currentChallengeIndex + 1}`}
                   </h2>
                 </div>
-                <span className="rounded-full bg-[#eef7f6] px-3 py-1.5 text-xs font-semibold text-teal-800">
+                <span className="rounded-full border border-[#14532d] bg-[#10251b] px-3 py-1.5 text-xs font-semibold text-[#86efac]">
                   On device
                 </span>
               </div>
@@ -349,7 +328,7 @@ export function ChallengePanel() {
                       cy="60"
                       r="51"
                       fill="none"
-                      stroke="#e7eff1"
+                      stroke="#263244"
                       strokeWidth="7"
                     />
                     <circle
@@ -357,7 +336,7 @@ export function ChallengePanel() {
                       cy="60"
                       r="51"
                       fill="none"
-                      stroke="#14b8a6"
+                      stroke="#22c55e"
                       strokeWidth="7"
                       strokeLinecap="round"
                       strokeDasharray={2 * Math.PI * 51}
@@ -366,11 +345,15 @@ export function ChallengePanel() {
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="font-mono text-4xl font-bold tabular-nums text-[#102a3a]">
+                    <span className="font-mono text-4xl font-bold tabular-nums text-white">
                       {countdown}
                     </span>
-                    <span className="mt-1 text-xs font-medium text-slate-500">
-                      {status === 'PRECHECK' ? 'seconds to center' : 'seconds left'}
+                    <span className="mt-1 text-xs font-medium text-[#94a3b8]">
+                      {status === 'PRECHECK'
+                        ? 'seconds to center'
+                        : isPreparingSpeech
+                          ? 'preparing speech'
+                          : 'seconds left'}
                     </span>
                   </div>
                 </div>
@@ -384,10 +367,10 @@ export function ChallengePanel() {
                     const isCurrent =
                       status === 'RUNNING' && index === currentChallengeIndex
                     const dotClass = result?.result.passed
-                      ? 'bg-teal-500 ring-4 ring-teal-100'
+                      ? 'bg-[#22c55e] ring-4 ring-[#14532d]'
                       : isCurrent
-                        ? 'bg-teal-600 ring-4 ring-teal-100'
-                        : 'bg-slate-200'
+                        ? 'bg-[#7dd3c7] ring-4 ring-[#164e63]'
+                        : 'bg-[#334155]'
 
                     return (
                       <span
@@ -408,7 +391,7 @@ export function ChallengePanel() {
 
                 {status === 'RUNNING' && (
                   <div className="mt-6 w-full">
-                    <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500">
+                    <div className="mb-2 flex items-center justify-between text-xs font-medium text-[#94a3b8]">
                       <span>Action progress</span>
                       <span>{Math.round(progress * 100)}%</span>
                     </div>
@@ -418,10 +401,10 @@ export function ChallengePanel() {
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={Math.round(progress * 100)}
-                      className="h-2 overflow-hidden rounded-full bg-[#e7eff1]"
+                      className="h-2 overflow-hidden rounded-full bg-[#263244]"
                     >
                       <div
-                        className="h-full rounded-full bg-teal-500 transition-[width]"
+                        className="h-full rounded-full bg-[#22c55e] transition-[width]"
                         style={{ width: `${Math.round(progress * 100)}%` }}
                       />
                     </div>
@@ -433,8 +416,8 @@ export function ChallengePanel() {
                 <p
                   className={`mt-6 rounded-2xl px-4 py-3 text-sm ${
                     precheckReady
-                      ? 'bg-teal-50 font-medium text-teal-800'
-                      : 'bg-[#f3f7f8] text-slate-600'
+                      ? 'border border-[#14532d] bg-[#10251b] font-medium text-[#86efac]'
+                      : 'border border-[#334155] bg-[#151d2b] text-[#cbd5e1]'
                   }`}
                   role="status"
                 >
@@ -454,8 +437,8 @@ export function ChallengePanel() {
                       key={flag.code}
                       className={`rounded-xl px-3 py-2 text-sm ${
                         flag.severity === 'critical'
-                          ? 'bg-red-50 text-red-800'
-                          : 'bg-amber-50 text-amber-800'
+                          ? 'border border-[#7f1d1d] bg-[#2a1418] text-[#fca5a5]'
+                          : 'border border-[#78350f] bg-[#2b2114] text-[#fcd34d]'
                       }`}
                     >
                       {flag.severity === 'critical' ? 'Critical' : 'Warning'}:{' '}
@@ -467,14 +450,14 @@ export function ChallengePanel() {
 
               {speechState?.message && (
                 <p
-                  className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800"
+                  className="mt-4 rounded-xl border border-[#78350f] bg-[#2b2114] px-3 py-2 text-sm text-[#fcd34d]"
                   role="status"
                 >
                   {speechState.message}
                 </p>
               )}
               {speechState?.transcript && (
-                <p className="mt-3 text-sm text-slate-600" aria-live="polite">
+                <p className="mt-3 text-sm text-[#cbd5e1]" aria-live="polite">
                   Heard: “{speechState.transcript}” (
                   {speechState.matchPercentage}% match)
                 </p>
@@ -484,44 +467,95 @@ export function ChallengePanel() {
         </>
       )}
 
-      {(status === 'DONE' || status === 'FAILED') && (
-        <section
-          aria-live="polite"
-          className="flex flex-col items-start justify-between gap-5 rounded-3xl bg-[#0b2638] p-6 text-white shadow-xl shadow-[#0b293b]/10 sm:flex-row sm:items-center sm:p-8"
-        >
-          <div>
-            <p
-              className={`text-xs font-semibold uppercase tracking-[0.18em] ${
-                status === 'DONE' ? 'text-teal-300' : 'text-red-300'
+      {(status === 'DONE' || status === 'FAILED') &&
+        !isResultToastDismissed && (
+          <div className="fixed right-4 top-20 z-[60] w-[min(90vw,380px)]">
+            <section
+              role={status === 'DONE' ? 'status' : 'alert'}
+              aria-live={status === 'DONE' ? 'polite' : 'assertive'}
+              className={`result-card-enter flex items-start gap-3 rounded-2xl border border-l-4 bg-white p-5 text-[#0f172a] shadow-2xl ${
+                status === 'DONE'
+                  ? 'border-[#bbf7d0] border-l-[#16a34a]'
+                  : 'border-[#fecaca] border-l-[#dc2626]'
               }`}
             >
-              {status === 'DONE' ? 'Verification complete' : 'Verification stopped'}
-            </p>
-            <h1 className="mt-2 text-2xl font-bold">
-              {status === 'DONE'
-                ? 'You’re all set.'
-                : 'Let’s try that again.'}
-            </h1>
-            <p
-              className={`mt-2 text-sm ${
-                status === 'DONE' ? 'text-slate-300' : 'text-red-100'
-              }`}
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                  status === 'DONE'
+                    ? 'bg-[#dcfce7] text-[#15803d]'
+                    : 'bg-[#fee2e2] text-[#b91c1c]'
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  className="h-5 w-5"
+                >
+                {status === 'DONE' ? (
+                  <path
+                    d="m5 12.5 4.5 4.5L19 7"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ) : (
+                  <path
+                    d="m7 7 10 10M17 7 7 17"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2
+                className={`font-semibold ${
+                  status === 'DONE' ? 'text-[#15803d]' : 'text-[#b91c1c]'
+                }`}
+              >
+                {status === 'DONE' ? 'Tests passed' : 'Test failed'}
+              </h2>
+              <p className="mt-1 text-sm leading-5 text-[#475569]">
+                {status === 'DONE'
+                  ? `All ${results.length} challenges passed successfully.`
+                  : scoringResult?.failReason ??
+                    'One or more challenges were not completed.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss test result"
+              onClick={() => setIsResultToastDismissed(true)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#64748b]"
             >
-              {status === 'DONE'
-                ? `All ${results.length} challenges passed.`
-                : 'Review the score details below and retry when ready.'}
-            </p>
-          </div>
-        </section>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                className="h-4 w-4"
+              >
+                <path
+                  d="m5 5 10 10M15 5 5 15"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </section>
+        </div>
       )}
 
       {status === 'SCORING' && (
-        <section className="flex flex-col items-center gap-4 rounded-3xl bg-white p-10 text-center shadow-xl shadow-[#0b293b]/10">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#dce7eb] border-t-teal-500" />
-          <h1 className="text-2xl font-bold text-[#102a3a]">
+        <section className="flex flex-col items-center gap-4 rounded-3xl border border-[#263244] bg-[#111827] p-10 text-center shadow-xl shadow-black/20">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#263244] border-t-[#22c55e]" />
+          <h1 className="text-2xl font-bold text-white">
             Scoring verification
           </h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-[#94a3b8]">
             Evaluating your liveness signals locally on this device.
           </p>
         </section>
@@ -531,17 +565,17 @@ export function ChallengePanel() {
         scoringResult && (
           <div className="flex flex-col gap-4">
             {attemptSaveStatus === 'saving' && (
-              <p role="status" className="text-sm text-slate-600">
+              <p role="status" className="text-sm text-[#94a3b8]">
                 Saving this attempt to local browser storage...
               </p>
             )}
             {attemptSaveStatus === 'saved' && (
-              <p role="status" className="text-sm font-medium text-teal-800">
+              <p role="status" className="text-sm font-medium text-[#86efac]">
                 Attempt saved on this device.
               </p>
             )}
             {attemptSaveStatus === 'error' && (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-[#fca5a5]">
                 {attemptSaveError}
               </p>
             )}
@@ -553,32 +587,33 @@ export function ChallengePanel() {
           challenges={challenges}
           results={results}
           scoringResult={scoringResult}
-          onRetry={() => startSession()}
+          onRetry={handleStartSession}
         />
       )}
 
       <section
         aria-labelledby="honest-limitations-heading"
-        className="rounded-3xl border border-[#dce7eb] bg-white p-5 shadow-lg shadow-[#0b293b]/5 sm:p-7"
+        className="mx-auto w-full max-w-6xl px-4 pb-8"
       >
+        <div className="rounded-3xl border border-[#263244] bg-[#111827] p-5 shadow-lg shadow-black/20 sm:p-7">
         <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
           <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7dd3c7]">
               Transparency first
             </p>
             <h2
               id="honest-limitations-heading"
-              className="mt-1 text-lg font-bold text-[#102a3a]"
+              className="mt-1 text-lg font-bold text-white"
             >
               Honest limitations
             </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-2 text-sm leading-6 text-[#94a3b8]">
               LiveProof is a liveness demo, not identity proof or a guarantee
               against every spoof. Camera quality, lighting, and browser support
               can affect results; sophisticated replay or synthetic media may
               still fool basic checks.
             </p>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-2 text-sm leading-6 text-[#94a3b8]">
               Speech recognition is browser-provided and may vary. This
               prototype is not a substitute for high-assurance verification.
             </p>
@@ -589,24 +624,91 @@ export function ChallengePanel() {
                 ref={howItWorksButtonRef}
                 type="button"
                 onClick={() => setIsHowItWorksOpen(true)}
-                className="min-h-11 rounded-xl border border-[#dce7eb] px-4 py-2.5 text-sm font-semibold text-[#294455] transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+                className="min-h-11 rounded-xl border border-[#334155] px-4 py-2.5 text-sm font-semibold text-[#cbd5e1] transition hover:bg-[#1b2636] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7dd3c7]"
               >
                 How it works
               </button>
             )}
             <a
               href="/test-detectors"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#dce7eb] px-4 py-2.5 text-sm font-semibold text-teal-800 transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#334155] px-4 py-2.5 text-sm font-semibold text-[#7dd3c7] transition hover:bg-[#1b2636] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7dd3c7]"
             >
               Test detectors
             </a>
           </div>
         </div>
+        </div>
       </section>
+
+      <section
+        aria-label="Liveness test criteria"
+        className="w-full overflow-hidden bg-[#090909]"
+      >
+        <div className="mx-auto flex min-h-[min(100vh,760px)] w-full max-w-6xl items-center justify-center px-4 py-10 sm:px-6">
+          <div className="w-full overflow-hidden rounded-3xl border border-white/10 bg-[#090909] p-2 shadow-2xl shadow-black/30 sm:p-5">
+            <WarpCarousel
+              ariaLabel="Liveness test criteria"
+              background="#090909"
+              style={{ height: 'min(70vh, 640px)' }}
+            />
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-[#263244] bg-[#111827]">
+        <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:py-16">
+          <div className="grid gap-10 sm:grid-cols-3">
+            <div>
+              <p className="text-xl font-bold text-white">LiveProof</p>
+              <p className="mt-3 max-w-xs text-sm leading-6 text-[#94a3b8]">
+                Private, browser-based liveness checks designed to keep video
+                on your device.
+              </p>
+            </div>
+            <section id="about-us" aria-labelledby="about-us-heading">
+              <h2
+                id="about-us-heading"
+                className="text-sm font-semibold uppercase tracking-wide text-white"
+              >
+                About us
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[#94a3b8]">
+                LiveProof is a liveness demo that explores how simple,
+                interactive challenges can help confirm a real person is
+                present, while processing camera frames locally.
+              </p>
+            </section>
+            <section id="feedback" aria-labelledby="feedback-heading">
+              <h2
+                id="feedback-heading"
+                className="text-sm font-semibold uppercase tracking-wide text-white"
+              >
+                Feedback
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[#94a3b8]">
+                Feedback helps improve the clarity of challenges, accessibility,
+                and browser compatibility. We welcome ideas for making this
+                prototype easier to use.
+              </p>
+            </section>
+          </div>
+          <div className="mt-10 flex flex-col gap-4 border-t border-[#263244] pt-5 text-sm text-[#94a3b8] sm:flex-row sm:items-center sm:justify-between">
+            <p>© LiveProof</p>
+            <nav aria-label="Footer" className="flex gap-6">
+              <a className="transition hover:text-white" href="#about-us">
+                About us
+              </a>
+              <a className="transition hover:text-white" href="#feedback">
+                Feedback
+              </a>
+            </nav>
+          </div>
+        </div>
+      </footer>
 
       {isHowItWorksOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#04111d]/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               setIsHowItWorksOpen(false)
@@ -620,16 +722,16 @@ export function ChallengePanel() {
             aria-labelledby="how-it-works-heading"
             aria-describedby="how-it-works-description"
             tabIndex={-1}
-            className="max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/10 bg-white p-5 shadow-2xl sm:p-7"
+            className="max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#263244] bg-[#111827] p-5 shadow-2xl sm:p-7"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7dd3c7]">
                   Private by design
                 </p>
                 <h2
                   id="how-it-works-heading"
-                  className="mt-1 text-2xl font-bold text-[#102a3a]"
+                  className="mt-1 text-2xl font-bold text-white"
                 >
                   How it works
                 </h2>
@@ -639,7 +741,7 @@ export function ChallengePanel() {
                 type="button"
                 onClick={() => setIsHowItWorksOpen(false)}
                 aria-label="Close How it works"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#dce7eb] text-[#294455] transition hover:bg-[#f3f7f8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#334155] text-[#cbd5e1] transition hover:bg-[#1b2636] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7dd3c7]"
               >
                 <svg
                   aria-hidden="true"
@@ -658,7 +760,7 @@ export function ChallengePanel() {
             </div>
             <p
               id="how-it-works-description"
-              className="mt-3 text-sm leading-6 text-slate-600"
+              className="mt-3 text-sm leading-6 text-[#94a3b8]"
             >
               LiveProof uses your camera to check for a live face. Video frames
               are processed in this browser and are never uploaded.
@@ -680,23 +782,23 @@ export function ChallengePanel() {
               ].map(({ title, text }, index) => (
                 <li
                   key={title}
-                  className="flex gap-3 rounded-2xl bg-[#f3f7f8] p-4"
+                  className="flex gap-3 rounded-2xl border border-[#263244] bg-[#151d2b] p-4"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-800">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#10251b] text-sm font-bold text-[#86efac]">
                     {index + 1}
                   </span>
                   <span>
-                    <span className="block text-sm font-semibold text-[#183648]">
+                    <span className="block text-sm font-semibold text-white">
                       {title}
                     </span>
-                    <span className="mt-1 block text-sm leading-5 text-slate-600">
+                    <span className="mt-1 block text-sm leading-5 text-[#94a3b8]">
                       {text}
                     </span>
                   </span>
                 </li>
               ))}
             </ol>
-            <p className="mt-4 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-xs leading-5 text-teal-900">
+            <p className="mt-4 rounded-xl border border-[#14532d] bg-[#10251b] px-4 py-3 text-xs leading-5 text-[#86efac]">
               This is a liveness prototype, not a guarantee of identity or
               protection against every spoof.
             </p>

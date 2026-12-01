@@ -21,5 +21,6 @@ export interface DetectorUpdate {
 export interface Detector {
   reset(challenge: DetectorChallenge): void
   update(signals: Signals): DetectorUpdate
+  startSpeechRecognition?(): void
   dispose?(): void
 }

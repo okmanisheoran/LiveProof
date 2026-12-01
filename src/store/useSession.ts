@@ -69,6 +69,7 @@ let challengeTimeoutId: number | null = null
 let visibilityListener: (() => void) | null = null
 let antiSpoofMonitor: AntiSpoofMonitor | null = null
 let sessionIdSequence = 0
+let latestSignalTimestamp: number | null = null
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -177,6 +178,18 @@ export const useSession = create<SessionState>((set, get) => {
     }
   }
 
+  function startChallengeTimeout(startedAt: number) {
+    const deadlineAt = Date.now() + SESSION_CHALLENGE_TIMEOUT_MS
+    set({
+      challengeStartedAt: startedAt,
+      challengeDeadlineAt: deadlineAt,
+    })
+    challengeTimeoutId = window.setTimeout(
+      () => failSession('Challenge timed out. Please try again.'),
+      SESSION_CHALLENGE_TIMEOUT_MS,
+    )
+  }
+
   function failSession(reason: string) {
     const state = get()
     if (
@@ -277,12 +290,15 @@ export const useSession = create<SessionState>((set, get) => {
     clearChallengeTimeout()
     disposeActiveDetector()
 
-    const deadlineAt = Date.now() + SESSION_CHALLENGE_TIMEOUT_MS
+    const waitsForSpeech = challenge.type === 'READ_DIGITS'
+    const deadlineAt = waitsForSpeech
+      ? null
+      : Date.now() + SESSION_CHALLENGE_TIMEOUT_MS
     set({
       status: 'RUNNING',
       currentChallengeIndex: index,
       challengeProgress: 0,
-      challengeStartedAt: timestamp,
+      challengeStartedAt: waitsForSpeech ? null : timestamp,
       challengeDeadlineAt: deadlineAt,
       precheckReady: false,
       speechState: null,
@@ -291,17 +307,29 @@ export const useSession = create<SessionState>((set, get) => {
     try {
       activeDetector = createChallengeDetector(challenge, (speechState) => {
         set({ speechState })
+        if (
+          waitsForSpeech &&
+          (speechState.status === 'listening' ||
+            speechState.status === 'unavailable' ||
+            speechState.status === 'denied') &&
+          get().challengeDeadlineAt === null
+        ) {
+          startChallengeTimeout(latestSignalTimestamp ?? timestamp)
+        }
       })
-      challengeTimeoutId = window.setTimeout(
-        () => failSession('Challenge timed out. Please try again.'),
-        SESSION_CHALLENGE_TIMEOUT_MS,
-      )
+      if (!waitsForSpeech) {
+        challengeTimeoutId = window.setTimeout(
+          () => failSession('Challenge timed out. Please try again.'),
+          SESSION_CHALLENGE_TIMEOUT_MS,
+        )
+      }
     } catch (error) {
       failSession(`Challenge could not start: ${getErrorMessage(error)}`)
     }
   }
 
   function updateSignals(signals: Signals) {
+    latestSignalTimestamp = signals.t
     const state = get()
     if (state.status === 'PRECHECK' || state.status === 'RUNNING') {
       const flags = antiSpoofMonitor?.update(signals) ?? []
@@ -446,6 +474,7 @@ export const useSession = create<SessionState>((set, get) => {
       clearChallengeTimeout()
       disposeActiveDetector()
       removeVisibilityListener()
+      latestSignalTimestamp = null
       const sessionId = ++sessionIdSequence
       const sessionStartedAt = Date.now()
 

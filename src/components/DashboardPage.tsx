@@ -125,7 +125,13 @@ const SCORING_WEIGHTS: Record<ScoringMetric, number> = {
   environmentQuality: SCORING_ENVIRONMENT_WEIGHT,
 }
 
-const VERDICT_COLORS = ['#059669', '#dc2626']
+const VERDICT_COLORS = ['#22c55e', '#ef4444']
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: '#111827',
+  border: '1px solid #334155',
+  borderRadius: '12px',
+  boxShadow: '0 12px 30px rgba(0, 0, 0, 0.35)',
+}
 
 function roundToOneDecimal(value: number): number {
   return Math.round(value * 10) / 10
@@ -448,6 +454,36 @@ export function DashboardPage() {
     { name: 'Pass', value: passCount },
     { name: 'Fail', value: failCount },
   ]
+  const visibleVerdictData = verdictData.filter((verdict) => verdict.value > 0)
+  const metricCards = [
+    {
+      label: 'Total attempts',
+      value: attempts.length,
+      detail: `${passCount} passed · ${failCount} failed`,
+      accent: 'border-t-[#60a5fa]',
+    },
+    {
+      label: 'Pass rate',
+      value: `${passRate.toFixed(1)}%`,
+      detail: `${passCount} successful verifications`,
+      accent: 'border-t-[#22c55e]',
+    },
+    {
+      label: 'Average confidence',
+      value: `${averageConfidence.toFixed(1)}%`,
+      detail: 'Across all recorded attempts',
+      accent: 'border-t-[#a78bfa]',
+    },
+    {
+      label: 'Failed attempts',
+      value: failCount,
+      detail:
+        attempts.length > 0
+          ? `${((failCount / attempts.length) * 100).toFixed(1)}% of total attempts`
+          : 'No failed attempts',
+      accent: 'border-t-[#ef4444]',
+    },
+  ]
 
   async function loadDemoData() {
     setIsAddingDemoData(true)
@@ -474,204 +510,304 @@ export function DashboardPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-4 py-8 text-slate-900">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-7 px-4 py-8 text-white sm:px-6 lg:py-10">
+      <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Overview of verification attempts stored on this device.
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7dd3c7]">
+            Verification analytics
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+            Dashboard
+          </h1>
+          <p className="mt-2 text-sm text-[#94a3b8]">
+            A statistical overview of attempts stored on this device.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void loadDemoData()}
           disabled={isAddingDemoData}
-          className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
+          className="min-h-10 rounded-lg border border-[#334155] bg-[#151d2b] px-4 py-2 text-sm font-semibold text-[#e2e8f0] transition hover:border-[#52647e] hover:bg-[#1b2636] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7dd3c7] disabled:cursor-wait disabled:opacity-60"
         >
           {isAddingDemoData ? 'Adding demo data...' : 'Load demo data'}
         </button>
       </header>
 
       {errorMessage && (
-        <p role="alert" className="text-sm text-red-700">
+        <p
+          role="alert"
+          className="rounded-xl border border-[#7f1d1d] bg-[#2a1418] px-4 py-3 text-sm text-[#fca5a5]"
+        >
           {errorMessage}
         </p>
       )}
       {successMessage && (
-        <p role="status" className="text-sm text-emerald-700">
+        <p
+          role="status"
+          className="rounded-xl border border-[#14532d] bg-[#10251b] px-4 py-3 text-sm text-[#86efac]"
+        >
           {successMessage}
         </p>
       )}
       {isLoading ? (
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-[#94a3b8]">
           Loading dashboard...
         </p>
       ) : (
         <>
           <section
             aria-label="Attempt totals"
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
           >
-            {[
-              { label: 'Total attempts', value: attempts.length },
-              { label: 'Pass rate', value: `${passRate.toFixed(1)}%` },
-              {
-                label: 'Average confidence',
-                value: `${averageConfidence.toFixed(1)}%`,
-              },
-              { label: 'Failed attempts', value: failCount },
-            ].map(({ label, value }) => (
+            {metricCards.map(({ label, value, detail, accent }) => (
               <article
                 key={label}
-                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                className={`rounded-xl border border-[#263244] border-t-2 bg-[#111827] p-5 shadow-sm transition hover:border-[#3b4b63] ${accent}`}
               >
-                <h2 className="text-sm font-medium text-slate-500">{label}</h2>
-                <p className="mt-2 text-3xl font-bold">{value}</p>
+                <h2 className="text-sm font-medium text-[#94a3b8]">{label}</h2>
+                <p className="mt-3 text-3xl font-semibold tracking-tight text-white">
+                  {value}
+                </p>
+                <p className="mt-2 text-xs text-[#94a3b8]">{detail}</p>
               </article>
             ))}
           </section>
 
           <section
-            aria-label="Attempts over time"
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+            aria-label="Daily verification outcomes"
+            className="rounded-2xl border border-[#263244] bg-[#111827] p-5 shadow-sm sm:p-6"
           >
-            <h2 className="font-semibold">Attempts over time</h2>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-semibold text-white">Daily outcomes</h2>
+                <p className="mt-1 text-sm text-[#94a3b8]">
+                  Passed and failed verification attempts over time
+                </p>
+              </div>
+              <span className="rounded-full border border-[#334155] px-3 py-1 text-xs font-medium text-[#94a3b8]">
+                {attempts.length} total
+              </span>
+            </div>
             {attemptsByDay.length > 0 ? (
-              <div className="mt-4 h-72 w-full">
+              <div className="mt-5 h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={attemptsByDay}
-                    margin={{ top: 8, right: 16, bottom: 4, left: -16 }}
+                    margin={{ top: 12, right: 18, bottom: 4, left: -16 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="date" minTickGap={24} />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip />
-                    <Legend />
-                    <Line
-                      type="monotone"
-                      dataKey="attempts"
-                      name="Attempts"
-                      stroke="#2563eb"
-                      strokeWidth={2}
-                      dot={false}
+                    <CartesianGrid
+                      stroke="#263244"
+                      strokeDasharray="3 6"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="date"
+                      minTickGap={24}
+                      tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      axisLine={{ stroke: '#334155' }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={CHART_TOOLTIP_STYLE}
+                      labelStyle={{ color: '#e2e8f0', marginBottom: 4 }}
+                      cursor={{ stroke: '#475569', strokeDasharray: '4 4' }}
+                    />
+                    <Legend
+                      wrapperStyle={{ color: '#cbd5e1', fontSize: 12 }}
+                      iconType="circle"
                     />
                     <Line
                       type="monotone"
                       dataKey="passed"
                       name="Passed"
-                      stroke="#059669"
-                      strokeWidth={2}
-                      dot={false}
+                      stroke="#22c55e"
+                      strokeWidth={2.5}
+                      strokeDasharray="5 5"
+                      dot={{ r: 3, fill: '#22c55e', strokeWidth: 0 }}
+                      activeDot={{ r: 5, fill: '#22c55e', stroke: '#dcfce7' }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="failed"
+                      name="Failed"
+                      stroke="#ef4444"
+                      strokeWidth={2.5}
+                      strokeDasharray="5 5"
+                      dot={{ r: 3, fill: '#ef4444', strokeWidth: 0 }}
+                      activeDot={{ r: 5, fill: '#ef4444', stroke: '#fee2e2' }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             ) : (
-              <p className="py-16 text-center text-sm text-slate-500">
+              <p className="py-16 text-center text-sm text-[#94a3b8]">
                 No attempts yet. Load demo data or complete a verification.
               </p>
             )}
           </section>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-5 xl:grid-cols-2">
             <section
-              aria-label="Verdict split"
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              aria-label="Verdict distribution"
+              className="rounded-2xl border border-[#263244] bg-[#111827] p-5 shadow-sm sm:p-6"
             >
-              <h2 className="font-semibold">Verdict split</h2>
+              <h2 className="font-semibold text-white">Verdict distribution</h2>
+              <p className="mt-1 text-sm text-[#94a3b8]">
+                Share of passed and failed attempts
+              </p>
               {attempts.length > 0 ? (
-                <div className="mt-4 h-72 w-full">
+                <div className="relative mt-3 h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
-                        data={verdictData}
+                        data={visibleVerdictData}
                         dataKey="value"
                         nameKey="name"
                         cx="50%"
                         cy="50%"
+                        innerRadius={62}
                         outerRadius={94}
-                        label={({ name, value }) => `${name}: ${value}`}
+                        paddingAngle={3}
                       >
-                        {verdictData.map((entry, index) => (
+                        {visibleVerdictData.map((entry) => (
                           <Cell
                             key={entry.name}
-                            fill={VERDICT_COLORS[index]}
+                            fill={entry.name === 'Pass' ? VERDICT_COLORS[0] : VERDICT_COLORS[1]}
+                            stroke="none"
                           />
                         ))}
                       </Pie>
-                      <Tooltip />
-                      <Legend />
+                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                     </PieChart>
                   </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-8">
+                    <span className="text-2xl font-semibold text-white">
+                      {attempts.length}
+                    </span>
+                    <span className="text-xs text-[#94a3b8]">attempts</span>
+                  </div>
+                  <ul
+                    aria-label="Verdict counts"
+                    className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-5 whitespace-nowrap text-xs text-[#cbd5e1]"
+                  >
+                    {verdictData.map(({ name, value }) => (
+                      <li key={name} className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`h-2.5 w-2.5 rounded-full ${
+                            name === 'Pass' ? 'bg-[#22c55e]' : 'bg-[#ef4444]'
+                          }`}
+                        />
+                        {name}: {value}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ) : (
-                <p className="py-16 text-center text-sm text-slate-500">
+                <p className="py-16 text-center text-sm text-[#94a3b8]">
                   Verdict data will appear after the first attempt.
                 </p>
               )}
             </section>
 
             <section
-              aria-label="Top failure reasons"
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              aria-label="Leading failure reasons"
+              className="rounded-2xl border border-[#263244] bg-[#111827] p-5 shadow-sm sm:p-6"
             >
-              <h2 className="font-semibold">Top failure reasons</h2>
+              <h2 className="font-semibold text-white">Leading failure reasons</h2>
+              <p className="mt-1 text-sm text-[#94a3b8]">
+                Most common causes across failed attempts
+              </p>
               {failureReasons.length > 0 ? (
-                <div className="mt-4 h-72 w-full">
+                <div className="mt-3 h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={failureReasons}
                       layout="vertical"
                       margin={{ top: 8, right: 20, bottom: 4, left: 8 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis type="number" allowDecimals={false} />
+                      <CartesianGrid
+                        stroke="#263244"
+                        strokeDasharray="3 6"
+                        horizontal={false}
+                      />
+                      <XAxis
+                        type="number"
+                        allowDecimals={false}
+                        tick={{ fill: '#94a3b8', fontSize: 12 }}
+                        axisLine={{ stroke: '#334155' }}
+                        tickLine={false}
+                      />
                       <YAxis
                         dataKey="reason"
                         type="category"
                         width={132}
-                        tick={{ fontSize: 12 }}
+                        tick={{ fill: '#cbd5e1', fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
                       />
-                      <Tooltip />
+                      <Tooltip
+                        contentStyle={CHART_TOOLTIP_STYLE}
+                        cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                      />
                       <Bar
                         dataKey="count"
                         name="Failed attempts"
-                        fill="#dc2626"
+                        fill="#ef4444"
                         radius={[0, 4, 4, 0]}
                       />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               ) : (
-                <p className="py-16 text-center text-sm text-slate-500">
+                <p className="py-16 text-center text-sm text-[#94a3b8]">
                   Failure reasons will appear when an attempt fails.
                 </p>
               )}
             </section>
           </div>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="font-semibold">Latest attempt</h2>
+          <section className="rounded-2xl border border-[#263244] bg-[#111827] p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold text-white">Latest attempt</h2>
+                <p className="mt-1 text-sm text-[#94a3b8]">
+                  Most recent verification result
+                </p>
+              </div>
             {latestAttempt ? (
-              <p className="mt-2 text-sm text-slate-700">
-                {new Date(latestAttempt.startedAt).toLocaleString()} —{' '}
-                <span
-                  className={
-                    latestAttempt.verdict === 'PASS'
-                      ? 'font-semibold text-emerald-700'
-                      : 'font-semibold text-red-700'
-                  }
-                >
-                  {latestAttempt.verdict}
-                </span>{' '}
-                at {latestAttempt.confidence.toFixed(1)}% confidence
-              </p>
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <time
+                    dateTime={new Date(latestAttempt.startedAt).toISOString()}
+                    className="text-[#94a3b8]"
+                  >
+                    {new Date(latestAttempt.startedAt).toLocaleString()}
+                  </time>
+                  <span
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                      latestAttempt.verdict === 'PASS'
+                        ? 'border-[#14532d] bg-[#10251b] text-[#86efac]'
+                        : 'border-[#7f1d1d] bg-[#2a1418] text-[#fca5a5]'
+                    }`}
+                  >
+                    {latestAttempt.verdict}
+                  </span>
+                  <span className="font-medium text-white">
+                    {latestAttempt.confidence.toFixed(1)}% confidence
+                  </span>
+                </div>
             ) : (
-              <p className="mt-2 text-sm text-slate-600">
-                No attempts have been recorded yet.
-              </p>
+                <p className="text-sm text-[#94a3b8]">
+                  No attempts have been recorded yet.
+                </p>
             )}
+            </div>
           </section>
         </>
       )}

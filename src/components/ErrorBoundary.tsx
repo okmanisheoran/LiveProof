@@ -37,7 +37,7 @@ export class ErrorBoundary extends Component<
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="min-h-11 rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white hover:bg-blue-800"
+            className="min-h-11 rounded-lg bg-teal-300 px-5 py-2.5 font-semibold text-white hover:bg-teal-200"
           >
             Reload LiveProof
           </button>

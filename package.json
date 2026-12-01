@@ -11,12 +11,18 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@lichess-org/vosk-browser": "^0.0.3",
     "@mediapipe/tasks-vision": "^1.2.3",
     "dexie": "^4.4.7",
+    "lucide-react": "^1.84.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
+    "unicornstudio": "2.6.1",
     "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
